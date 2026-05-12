@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Golf Master Scorer</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 min-h-screen pb-32 font-sans">
+
+    <div class="max-w-md mx-auto bg-white min-h-screen shadow-lg flex flex-col">
+        <!-- Header & Course Management -->
+        <div class="bg-slate-900 p-4 text-white shadow-md">
+            <div class="flex flex-col gap-3">
+                <div>
+                    <label class="text-[10px] uppercase font-bold text-slate-400">Select Saved Course</label>
+                    <select id="courseDropdown" class="w-full p-2 rounded bg-slate-800 border border-slate-700 text-white outline-none" onchange="loadSelectedCourse()">
+                        <option value="">-- Choose Course --</option>
+                    </select>
+                </div>
+                
+                <div class="flex gap-2">
+                    <div class="flex-grow">
+                        <label class="text-[10px] uppercase font-bold text-slate-400">New Course Name</label>
+                        <input type="text" id="newCourseName" placeholder="e.g. Great Salterns" class="w-full p-2 rounded bg-slate-800 border border-slate-700 text-white outline-none">
+                    </div>
+                    <div>
+                        <label class="text-[10px] uppercase font-bold text-slate-400">Hcp</label>
+                        <input type="number" id="handicap" value="18" class="w-full p-2 rounded bg-slate-800 border border-slate-700 text-white text-center font-bold" oninput="calculateTotal()">
+                    </div>
+                </div>
+
+                <div class="flex gap-2">
+                    <button onclick="saveCourseStructure()" class="flex-grow bg-blue-600 p-2 rounded text-xs font-bold uppercase hover:bg-blue-500">Save Course Setup</button>
+                    <button onclick="saveRoundToStats()" class="bg-green-600 px-4 py-2 rounded text-xs font-bold uppercase hover:bg-green-500">Finish Round</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Table Header -->
+        <div class="grid grid-cols-5 text-[10px] uppercase font-bold text-gray-500 bg-gray-200 p-2 text-center sticky top-0 z-10 border-b">
+            <div>Hole</div><div>Par</div><div>SI</div><div>Score</div><div class="text-blue-700">Pts</div>
+        </div>
+
+        <!-- Scorecard Body -->
+        <div id="scorecardBody" class="flex-grow"></div>
+
+        <!-- Stats Section -->
+        <div class="p-4 border-t bg-gray-50 overflow-y-auto max-h-48">
+            <h2 class="text-xs font-black text-gray-400 uppercase mb-2 tracking-widest">Your History</h2>
+            <div id="statsList" class="space-y-2"></div>
+        </div>
+
+        <!-- Live Score Footer -->
+        <div class="fixed bottom-0 max-w-md w-full bg-blue-900 text-white p-4 flex justify-between items-center shadow-2xl">
+            <div>
+                <span class="text-[10px] uppercase opacity-60 block">Stableford Points</span>
+                <span id="totalPoints" class="text-4xl font-black text-yellow-400 leading-none">0</span>
+            </div>
+            <button onclick="resetCard()" class="text-[10px] bg-blue-800 border border-blue-700 px-3 py-2 rounded uppercase font-bold">Clear Card</button>
+        </div>
+    </div>
+
+    <script>
+        const body = document.getElementById('scorecardBody');
+        const courseDropdown = document.getElementById('courseDropdown');
+        const statsList = document.getElementById('statsList');
+
+        // 1. Setup the 18 holes
+        function createRows() {
+            body.innerHTML = '';
+            for (let i = 1; i <= 18; i++) {
+                const row = document.createElement('div');
+                row.className = `grid grid-cols-5 items-center border-b p-1 ${i % 2 === 0 ? 'bg-gray-50' : 'bg-white'}`;
+                row.innerHTML = `
+                    <div class="text-center font-bold text-gray-300 text-sm italic">${i}</div>
+                    <div class="px-1"><input type="number" class="par-input w-full p-2 bg-blue-50/50 rounded text-center font-bold" placeholder="4" oninput="calculateTotal()"></div>
+                    <div class="px-1"><input type="number" class="si-input w-full p-2 bg-gray-100 rounded text-center text-xs" placeholder="SI" oninput="calculateTotal()"></div>
+                    <div class="px-1"><input type="number" inputmode="numeric" class="gross-input w-full p-2 border-2 border-blue-200 rounded text-center font-black text-lg" oninput="calculateTotal()"></div>
+                    <div class="text-center font-black text-xl text-blue-600 hole-pts">0</div>
+                `;
+                body.appendChild(row);
+            }
+        }
+
+        // 2. Logic to calculate Stableford
+        function calculateTotal() {
+            const hcp = parseInt(document.getElementById('handicap').value) || 0;
+            const pars = document.querySelectorAll('.par-input');
+            const sis = document.querySelectorAll('.si-input');
+            const gross = document.querySelectorAll('.gross-input');
+            const ptsDisplays = document.querySelectorAll('.hole-pts');
+            let total = 0;
+
+            gross.forEach((input, i) => {
+                const g = parseInt(input.value);
+                const p = parseInt(pars[i].value) || 4;
+                const s = parseInt(sis[i].value) || 18;
+
+                if (g > 0) {
+                    let bonus = Math.floor(hcp / 18);
+                    if (hcp % 18 >= s) bonus++;
+                    const points = Math.max(0, (p - (g - bonus)) + 2);
+                    ptsDisplays[i].innerText = points;
+                    total += points;
+                } else {
+                    ptsDisplays[i].innerText = "0";
+                }
+            });
+            document.getElementById('totalPoints').innerText = total;
+        }
+
+        // 3. Save the Course Structure (Par/SI only)
+        function saveCourseStructure() {
+            const name = document.getElementById('newCourseName').value.trim();
+            if (!name) return alert("Please enter a Course Name first.");
+
+            const pars = Array.from(document.querySelectorAll('.par-input')).map(i => i.value);
+            const sis = Array.from(document.querySelectorAll('.si-input')).map(i => i.value);
+
+            let savedCourses = JSON.parse(localStorage.getItem('golf_courses')) || {};
+            savedCourses[name] = { pars, sis };
+            localStorage.setItem('golf_courses', JSON.stringify(savedCourses));
+            
+            alert("Course '" + name + "' saved successfully!");
+            updateDropdown();
+        }
+
+        // 4. Update the Dropdown Menu
+        function updateDropdown() {
+            const savedCourses = JSON.parse(localStorage.getItem('golf_courses')) || {};
+            courseDropdown.innerHTML = '<option value="">-- Choose Course --</option>';
+            Object.keys(savedCourses).forEach(name => {
+                const opt = document.createElement('option');
+                opt.value = name;
+                opt.textContent = name;
+                courseDropdown.appendChild(opt);
+            });
+        }
+
+        // 5. Load a Course from the Dropdown
+        function loadSelectedCourse() {
+            const name = courseDropdown.value;
+            if (!name) return;
+
+            const savedCourses = JSON.parse(localStorage.getItem('golf_courses')) || {};
+            const course = savedCourses[name];
+            
+            document.getElementById('newCourseName').value = name;
+            const parInputs = document.querySelectorAll('.par-input');
+            const siInputs = document.querySelectorAll('.si-input');
+            
+            course.pars.forEach((val, i) => parInputs[i].value = val);
+            course.sis.forEach((val, i) => siInputs[i].value = val);
+            
+            calculateTotal();
+        }
+
+        // 6. Save Finished Round to Stats
+        function saveRoundToStats() {
+            const name = document.getElementById('newCourseName').value || "Unnamed Course";
+            const pts = document.getElementById('totalPoints').innerText;
+            if (pts == 0) return alert("Score something first!");
+
+            const round = { name, pts, date: new Date().toLocaleDateString() };
+            let history = JSON.parse(localStorage.getItem('golf_history')) || [];
+            history.unshift(round);
+            localStorage.setItem('golf_history', JSON.stringify(history.slice(0, 20))); // Keep last 20
+            
+            renderStats();
+            alert("Round saved to history!");
+        }
+
+        function renderStats() {
+            const history = JSON.parse(localStorage.getItem('golf_history')) || [];
+            statsList.innerHTML = history.map(r => `
+                <div class="flex justify-between bg-white p-2 rounded border text-xs shadow-sm">
+                    <span class="font-bold">${r.pts} pts</span>
+                    <span class="text-gray-500">${r.name}</span>
+                    <span class="text-gray-400 italic">${r.date}</span>
+                </div>
+            `).join('');
+        }
+
+        function resetCard() {
+            if(confirm("Clear scores?")) {
+                document.querySelectorAll('.gross-input').forEach(i => i.value = '');
+                calculateTotal();
+            }
+        }
+
+        // Initialize
+        createRows();
+        updateDropdown();
+        renderStats();
+    </script>
+</body>
+</html>
